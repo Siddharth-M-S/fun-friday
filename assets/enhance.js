@@ -49,14 +49,61 @@ function ics(){var d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));d
 var s="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:"+f(d)+"\r\nDTEND:"+f(e)+"\r\nSUMMARY:Fun Friday\r\nDESCRIPTION:"+link()+"\r\nEND:VEVENT\r\nEND:VCALENDAR";
 var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([s],{type:"text/calendar"}));a.download="fun-friday.ics";a.click();}
 function why(g){return "Why this pick: fits "+g[2]+" people, "+g[3]+", "+g[4]+" min, "+g[6]+" energy"+(g[5]==="none"?", no materials needed":", needs "+g[5])+(g[7]?", async-friendly":"")+".";}
+function place(sec){
+ /* App root is position:fixed with its own scroll; anything appended to
+    <body> sits underneath it, invisible. Panel must live inside <main>,
+    right after the sticky nav so it is seen on the first scroll. */
+ var main=document.querySelector("main");if(!main)return false;
+ var nav=main.querySelector("nav");
+ if(sec.parentElement===main&&(!nav||sec.previousElementSibling===nav))return true;
+ if(nav&&nav.nextSibling)main.insertBefore(sec,nav.nextSibling);else main.insertBefore(sec,main.firstChild);
+ return true;
+}
+function injectExtras(){
+ /* Metadata line on the app's own game cards (matched by exact title). */
+ document.querySelectorAll("main h3,main h4,main strong").forEach(function(h){
+  var title=(h.textContent||"").trim();
+  var g=G.find(function(x){return x[1]===title});
+  if(!g||h.dataset.ffMeta)return;
+  var card=h.closest("article,li,div");if(!card||card.id==="ff-organizer"||card.closest("#ff-organizer"))return;
+  h.dataset.ffMeta="1";
+  var m=document.createElement("p");m.className="ff-meta-line";
+  m.textContent="👥 "+g[2]+" · "+g[3]+" · ⏱ "+g[4]+" min · Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only");
+  h.insertAdjacentElement("afterend",m);
+ });
+ /* First-screen signpost so the toolkit is not missed on phone. */
+ if(!document.getElementById("ff-signpost")){
+  var header=document.querySelector("main header");
+  if(header){
+   var a=document.createElement("a");a.id="ff-signpost";a.href="#ff-organizer";a.className="ff-signpost";
+   a.textContent="✦ NEW: Plan Friday in under a minute — filters, This Week's Pick, copy link ↓";
+   a.onclick=function(ev){ev.preventDefault();var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
+   var h1=header.querySelector("h1");
+   if(h1)h1.insertAdjacentElement("afterend",a);else header.appendChild(a);
+  }
+ }
+ /* Copy session link inside My Session view when it is shown. */
+ if(!document.getElementById("ff-copy-session")){
+  var heads=[].slice.call(document.querySelectorAll("main h2,main h3"));
+  var mine=heads.find(function(h){return /my session/i.test(h.textContent||"")&&!h.closest("#ff-organizer")});
+  if(mine){
+   var b=document.createElement("button");b.id="ff-copy-session";b.className="ff-btn";
+   b.textContent="🔗 "+t.copy;
+   b.onclick=function(){var c=document.getElementById("ff-copy");if(c)c.click();else copyText(link(),t.copied);};
+   mine.insertAdjacentElement("afterend",b);
+  }
+ }
+}
 function render(){
- if(document.getElementById("ff-organizer"))return;
- var main=document.querySelector("main")||document.body;
+ var existing=document.getElementById("ff-organizer");
+ if(existing){place(existing);injectExtras();return;}
+ if(!document.querySelector("main"))return; /* wait for app; never append to body */
  var sec=document.createElement("section");sec.id="ff-organizer";sec.className="ff-panel";sec.setAttribute("aria-label","Plan organizer");
  var week=G[new Date().getDay()*4%G.length];
- sec.innerHTML="<h2>Plan Friday in under a minute — no tab-hopping</h2>"+
+ sec.innerHTML="<p class='ff-kicker'>✦ NEW · ORGANIZER TOOLKIT</p>"+
+ "<h2>Plan Friday in under a minute — no tab-hopping</h2>"+
  "<p>3 clicks: filter → pick games → copy link. No scores, no ranking, pass anytime.</p>"+
- "<p><strong>This Week's Pick:</strong> "+week[1]+" ("+week[3]+") — "+why(week)+"</p>"+
+ "<p class='ff-weekly'><strong>⭐ This Week's Pick:</strong> "+week[1]+" ("+week[3]+") — "+why(week)+"</p>"+
  "<p id='ff-counter'></p>"+
  "<div class='ff-row' role='group' aria-label='Filters'>"+
  "<label>Mode <select id='ff-mode'><option value=''>Any</option><option>remote</option><option>hybrid</option><option>in-person</option></select></label>"+
@@ -68,7 +115,9 @@ function render(){
  "<div class='ff-row'><button class='ff-btn alt' id='ff-all'>"+t.selectAll+"</button>"+
  "<button class='ff-btn alt' id='ff-clear'>"+t.clear+"</button>"+
  "<span id='ff-count' aria-live='polite'></span></div>"+
+ "<p id='ff-showing' aria-live='polite'></p>"+
  "<div class='ff-grid' id='ff-grid'></div>"+
+ "<div class='ff-row'><button class='ff-btn alt' id='ff-more' aria-expanded='false'>Show all games</button></div>"+
  "<div class='ff-row'><button class='ff-btn' id='ff-copy'>"+t.copy+"</button>"+
  "<button class='ff-btn alt' id='ff-slack'>"+t.slack+"</button>"+
  "<button class='ff-btn alt' id='ff-repeat'>"+t.repeat+"</button>"+
@@ -76,13 +125,18 @@ function render(){
  "<div class='ff-row'><label>Team testimonial (editable, stored only on this device) <input type='text' id='ff-quote' placeholder='Add your team quote'></label>"+
  "<button class='ff-btn alt' id='ff-quote-save'>Save quote</button></div><p id='ff-quote-show'></p>"+
  "<div id='ff-live' class='ff-sr' aria-live='polite'></div>";
- main.appendChild(sec);
- var grid=sec.querySelector("#ff-grid");
+ place(sec);
+ var grid=sec.querySelector("#ff-grid");var showAll=false;
  function draw(){
   var mode=sec.querySelector("#ff-mode").value,dur=+sec.querySelector("#ff-dur").value,en=sec.querySelector("#ff-energy").value,
   free=sec.querySelector("#ff-free").checked,asy=sec.querySelector("#ff-async").checked;
   grid.innerHTML="";
-  G.filter(function(g){return(!mode||g[3].includes(mode))&&g[4]<=dur&&(!en||g[6]===en)&&(!free||g[5]==="none")&&(!asy||g[7])})
+  var pool=G.filter(function(g){return(!mode||g[3].includes(mode))&&g[4]<=dur&&(!en||g[6]===en)&&(!free||g[5]==="none")&&(!asy||g[7])});
+  sec.querySelector("#ff-showing").textContent="Showing "+Math.min(showAll?pool.length:6,pool.length)+" of "+pool.length+" games with full details — group size, mode, duration, materials, energy.";
+  var more=sec.querySelector("#ff-more");
+  more.textContent=showAll?"Show fewer games":"Show all "+pool.length+" games";
+  more.setAttribute("aria-expanded",showAll);
+  (showAll?pool:pool.slice(0,6))
   .forEach(function(g){
    var c=document.createElement("div");c.className="ff-card";
    c.innerHTML="<strong>"+g[1]+"</strong><div class='meta'>Group "+g[2]+" · "+g[3]+" · "+g[4]+" min<br>Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only")+"<br>"+why(g)+"</div>";
@@ -93,6 +147,7 @@ function render(){
   sec.querySelector("#ff-count").textContent=selected.size+" "+t.selected;
   announce(selected.size+" "+t.selected);
  }
+ sec.querySelector("#ff-more").onclick=function(){showAll=!showAll;draw();};
  ["ff-mode","ff-dur","ff-energy","ff-free","ff-async"].forEach(function(id){sec.querySelector("#"+id).addEventListener("change",draw);});
  sec.querySelector("#ff-all").onclick=function(){G.forEach(function(g){selected.add(g[0])});draw();};
  sec.querySelector("#ff-clear").onclick=function(){selected.clear();draw();};
