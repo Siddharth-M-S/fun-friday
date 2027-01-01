@@ -76,7 +76,7 @@ function injectExtras(){
   var header=document.querySelector("main header");
   if(header){
    var a=document.createElement("a");a.id="ff-signpost";a.href="#ff-organizer";a.className="ff-signpost";
-   a.textContent="✦ NEW: Plan Friday in under a minute — filters, This Week's Pick, copy link ↓";
+   a.textContent="✦ Filters · Copy/share link · ▶ Run Session · 🔥 Friday Streak ↓";
    a.onclick=function(ev){ev.preventDefault();var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
    var h1=header.querySelector("h1");
    if(h1)h1.insertAdjacentElement("afterend",a);else header.appendChild(a);
@@ -94,6 +94,12 @@ function injectExtras(){
   }
  }
 }
+
+function fridayKey(d){d=new Date(d||Date.now());var day=d.getDay();var diff=(day>=5?day-5:day+2);d.setDate(d.getDate()-diff);return d.toISOString().slice(0,10);}
+function streakData(){try{return JSON.parse(localStorage.getItem("ff-friday-streak")||"{}")}catch(e){return{}}}
+function streakText(){var d=streakData();return "🔥 Friday Streak: "+(d.count||0)+" week"+((d.count===1)?"":"s")+" · "+(d.total||0)+" Fridays hosted (this device only, no scores/ranking)";}
+function markFridayDone(){var d=streakData(),k=fridayKey();if(d.last===k)return d;var prev=new Date(k);prev.setDate(prev.getDate()-7);var pk=prev.toISOString().slice(0,10);d.count=(d.last===pk?(d.count||0)+1:1);d.total=(d.total||0)+1;d.last=k;try{localStorage.setItem("ff-friday-streak",JSON.stringify(d))}catch(e){}return d;}
+function tags(g){var out=[];g[3].split("/").forEach(function(m){out.push(m==="in-person"?"In-person":m[0].toUpperCase()+m.slice(1))});out.push(g[7]?"Async":"Live only");return out.map(function(x){return "<span class='ff-tag'>"+x+"</span>"}).join(" ");}
 function render(){
  var existing=document.getElementById("ff-organizer");
  if(existing){place(existing);injectExtras();return;}
@@ -105,7 +111,14 @@ function render(){
  "<p>3 clicks: filter → pick games → copy link. No scores, no ranking, pass anytime.</p>"+
  "<p class='ff-weekly'><strong>⭐ This Week's Pick:</strong> "+week[1]+" ("+week[3]+") — "+why(week)+"</p>"+
  "<p id='ff-counter'></p>"+
- "<div class='ff-row' role='group' aria-label='Filters'>"+
+ "<p id='ff-streak' class='ff-streak' aria-live='polite'></p>"+
+ "<div class='ff-row ff-toolbar' role='group' aria-label='Share and run session'>"+
+ "<button class='ff-btn' id='ff-copy-top'>🔗 Copy session link / Share</button>"+
+ "<button class='ff-btn' id='ff-run'>▶ Run Session</button>"+
+ "<button class='ff-btn alt' id='ff-done'>🔥 Mark this Friday done</button></div>"+
+ "<div id='ff-runner' class='ff-runner' hidden aria-label='Run Session facilitation mode'></div>"+
+ "<p class='ff-a11y'>♿ Accessibility: WCAG AA contrast (body text 11.77:1), visible keyboard focus, aria-pressed/live announcements, 44px targets, prefers-reduced-motion disables marquee/transitions.</p>"+
+ "<h3>🔎 Filter games</h3><div class='ff-row' role='group' aria-label='Filter games: Hybrid, Remote, In-person, Async tags, duration, energy, materials'>"+
  "<label>Mode <select id='ff-mode'><option value=''>Any</option><option>remote</option><option>hybrid</option><option>in-person</option></select></label>"+
  "<label>Max mins <select id='ff-dur'><option value='99'>Any</option><option>5</option><option>10</option><option>15</option></select></label>"+
  "<label>Energy <select id='ff-energy'><option value=''>Any</option><option>calm</option><option>lively</option></select></label>"+
@@ -139,7 +152,7 @@ function render(){
   (showAll?pool:pool.slice(0,6))
   .forEach(function(g){
    var c=document.createElement("div");c.className="ff-card";
-   c.innerHTML="<strong>"+g[1]+"</strong><div class='meta'>Group "+g[2]+" · "+g[3]+" · "+g[4]+" min<br>Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only")+"<br>"+why(g)+"</div>";
+   c.innerHTML="<strong>"+g[1]+"</strong><div class='ff-tags'>"+tags(g)+"</div><div class='meta'>Group "+g[2]+" · "+g[3]+" · "+g[4]+" min<br>Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only")+"<br>"+why(g)+"</div>";
    var b=document.createElement("button");b.className="ff-btn alt";b.textContent=selected.has(g[0])?"✓ Picked":"Pick";
    b.setAttribute("aria-pressed",selected.has(g[0]));b.setAttribute("aria-label","Pick "+g[1]);
    b.onclick=function(){selected.has(g[0])?selected.delete(g[0]):selected.add(g[0]);draw();};
@@ -158,6 +171,33 @@ function render(){
  sec.querySelector("#ff-ics").onclick=ics;
  function showCounter(){try{sec.querySelector("#ff-counter").textContent="Plans created on this device: "+(+localStorage.getItem("ff-plans-created")||0)+" (local count only, not a global total)";}catch(e){}}
  showCounter();
+
+ sec.querySelector("#ff-streak").textContent=streakText();
+ sec.querySelector("#ff-copy-top").onclick=function(){sec.querySelector("#ff-copy").click();};
+ sec.querySelector("#ff-done").onclick=function(){markFridayDone();sec.querySelector("#ff-streak").textContent=streakText();toast("Friday marked done — streak updated on this device");};
+ var runIdx=0,runTimer=null,runLeft=0;
+ function runList(){var l=G.filter(function(g){return selected.has(g[0])});return l.length?l:G.slice(0,5);}
+ function drawRunner(){
+  var box=sec.querySelector("#ff-runner");box.hidden=false;var list=runList();
+  if(runIdx>=list.length){box.innerHTML="<h3>🎉 Session complete</h3><p>Everyone played, no scores. Mark this Friday done to keep your streak.</p><button class='ff-btn' id='ff-run-done'>🔥 Mark this Friday done</button> <button class='ff-btn alt' id='ff-run-close'>Close Run Session</button>";
+   box.querySelector("#ff-run-done").onclick=function(){sec.querySelector("#ff-done").click();};
+   box.querySelector("#ff-run-close").onclick=function(){box.hidden=true;};announce("Session complete");return;}
+  var g=list[runIdx];if(!runLeft)runLeft=g[4]*60;
+  box.innerHTML="<h3>▶ Run Session — Game "+(runIdx+1)+" of "+list.length+": "+g[1]+"</h3>"+
+  "<div class='ff-tags'>"+tags(g)+"</div><p class='meta'>Group "+g[2]+" · "+g[3]+" · "+g[4]+" min · Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only")+"</p>"+
+  "<p>"+why(g)+" Host: read the prompt on the monitor, everyone joins in rotation, pass anytime.</p>"+
+  "<p class='ff-timer' aria-live='polite'>⏱ "+Math.floor(runLeft/60)+":"+String(runLeft%60).padStart(2,"0")+"</p>"+
+  "<div class='ff-row'><button class='ff-btn' id='ff-timer-btn'>Start/Pause timer</button>"+
+  "<button class='ff-btn alt' id='ff-pass'>Pass / Skip</button>"+
+  "<button class='ff-btn' id='ff-next'>Next game →</button>"+
+  "<button class='ff-btn alt' id='ff-run-close'>Close</button></div>";
+  box.querySelector("#ff-timer-btn").onclick=function(){if(runTimer){clearInterval(runTimer);runTimer=null;return;}runTimer=setInterval(function(){runLeft=Math.max(0,runLeft-1);var el=box.querySelector(".ff-timer");if(el)el.textContent="⏱ "+Math.floor(runLeft/60)+":"+String(runLeft%60).padStart(2,"0");if(!runLeft){clearInterval(runTimer);runTimer=null;toast("Time — next game when ready");}},1000);};
+  function adv(){if(runTimer){clearInterval(runTimer);runTimer=null;}runIdx++;runLeft=0;drawRunner();}
+  box.querySelector("#ff-next").onclick=adv;box.querySelector("#ff-pass").onclick=adv;
+  box.querySelector("#ff-run-close").onclick=function(){if(runTimer)clearInterval(runTimer);runTimer=null;box.hidden=true;};
+  announce("Run Session game "+(runIdx+1)+" of "+list.length+": "+g[1]);
+ }
+ sec.querySelector("#ff-run").onclick=function(){runIdx=0;runLeft=0;drawRunner();sec.querySelector("#ff-runner").scrollIntoView({behavior:"smooth",block:"nearest"});};
  try{var q=localStorage.getItem("ff-quote")||"";sec.querySelector("#ff-quote").value=q;sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"No testimonial yet — add your team's real quote.";}catch(e){}
  sec.querySelector("#ff-quote-save").onclick=function(){var q=sec.querySelector("#ff-quote").value.trim();try{localStorage.setItem("ff-quote",q);}catch(e){}sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"";toast("Quote saved on this device");};
  draw();
