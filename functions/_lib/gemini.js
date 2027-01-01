@@ -52,7 +52,7 @@ export function safety(text) {
 export async function geminiJSON(env, system, user, maxTokens = 1200) {
   const key = env.GEMINI_API_KEY;
   if (!key) { const e = new Error("ai_not_configured"); e.code = "ai_not_configured"; throw e; }
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
@@ -66,7 +66,7 @@ export async function geminiJSON(env, system, user, maxTokens = 1200) {
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: user }] }],
           generationConfig: {
-            temperature: 0.8, maxOutputTokens: maxTokens,
+            maxOutputTokens: maxTokens,
             responseMimeType: "application/json",
           },
         }),
