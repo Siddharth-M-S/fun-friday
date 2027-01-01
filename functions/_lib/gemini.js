@@ -186,5 +186,6 @@ export function aiError(e) {
   if (e?.code === "ai_not_configured")
     return json({ error: "ai_not_configured", fallback: "local",
       detail: "GEMINI_API_KEY secret not set yet — app uses labelled local fallback." }, 503);
-  return json({ error: "ai_unavailable", fallback: "local" }, 502);
+  return json({ error: "ai_unavailable", fallback: "local",
+    detail: String(e?.message || "unknown").slice(0, 80) }, 502);
 }
