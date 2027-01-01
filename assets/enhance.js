@@ -39,11 +39,25 @@ var G=[
 ["guess-the-desk","Guess the Desk","6-20","remote/hybrid",10,"phone","calm",1]];
 var selected=new Set();
 try{var h=location.hash.match(/s=([a-z0-9,-]+)/);if(h)h[1].split(",").forEach(function(id){if(G.some(function(g){return g[0]===id}))selected.add(id)});}catch(e){}
-function toast(msg){var d=document.createElement("div");d.className="ff-toast";d.setAttribute("role","status");d.textContent=msg;document.body.appendChild(d);setTimeout(function(){d.remove()},3500);}
+var restoredFromLink=selected.size>0;
+function toast(msg,ms){var d=document.createElement("div");d.className="ff-toast";d.setAttribute("role","status");d.textContent=msg;document.body.appendChild(d);setTimeout(function(){d.remove()},ms||3500);}
 function announce(msg){var a=document.getElementById("ff-live");if(a)a.textContent=msg;}
 function link(){return location.origin+location.pathname+"#s="+Array.from(selected).join(",");}
 async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg);}catch(e){var ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast(msg);}catch(_){prompt("Copy this:",txt);}ta.remove();}}
 function names(){return G.filter(function(g){return selected.has(g[0])}).map(function(g){return g[1]});}
+function copiedMsg(){return "Link copied ✓ Send it to your team — when they open it, these same "+selected.size+" game"+(selected.size===1?"":"s")+" will already be selected.";}
+/* Keep the shared-plan card truthful if the user changes the selection. */
+function updateSharedBanner(){
+ var card=document.getElementById("ff-shared");if(!card)return;
+ var n=selected.size;
+ card.querySelector(".ff-shared-count").textContent=n?
+  "Someone shared this Fun Friday plan with you. "+n+" game"+(n===1?" is":"s are")+" already selected:":
+  "You cleared the shared plan. No games are selected now — pick games below to make your own plan.";
+ card.querySelector(".ff-shared-list").innerHTML=names().map(function(x){return "<li>"+x+"</li>"}).join("");
+ card.querySelector(".ff-shared-list").hidden=!n;
+ var run=card.querySelector("[data-ff-shared='run']"),copy=card.querySelector("[data-ff-shared='copy']");
+ if(run)run.disabled=!n;if(copy)copy.disabled=!n;
+}
 function countPlans(){try{var n=+localStorage.getItem("ff-plans-created")||0;localStorage.setItem("ff-plans-created",n+1);return n+1;}catch(e){return 1;}}
 function ics(){var d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));d.setHours(16,0,0,0);var f=function(x){return x.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z"};var e=new Date(d.getTime()+3600000);
 var s="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:"+f(d)+"\r\nDTEND:"+f(e)+"\r\nSUMMARY:Fun Friday\r\nDESCRIPTION:"+link()+"\r\nEND:VEVENT\r\nEND:VCALENDAR";
@@ -82,6 +96,27 @@ function injectExtras(){
    if(h1)h1.insertAdjacentElement("afterend",a);else header.appendChild(a);
   }
  }
+ /* Shared-link card on the first screen: say WHAT was restored, list the
+    games, and give the next step. A toast alone did not communicate this. */
+ if(restoredFromLink&&!document.getElementById("ff-shared")){
+  var header2=document.querySelector("main header");
+  if(header2){
+   var card=document.createElement("section");card.id="ff-shared";card.className="ff-shared";
+   card.setAttribute("role","status");card.setAttribute("aria-label","Shared plan opened");
+   card.innerHTML="<h2>🔗 Shared plan opened</h2>"+
+    "<p class='ff-shared-count'></p><ol class='ff-shared-list'></ol>"+
+    "<p>Run it as-is with your team, or change the games first. No scores, pass anytime.</p>"+
+    "<div class='ff-row'><button class='ff-btn' data-ff-shared='run'>▶ Run Session</button>"+
+    "<button class='ff-btn alt' data-ff-shared='change'>Change games</button>"+
+    "<button class='ff-btn alt' data-ff-shared='copy'>🔗 Copy link again</button></div>";
+   var sign=document.getElementById("ff-signpost");
+   if(sign)sign.insertAdjacentElement("afterend",card);else header2.appendChild(card);
+   card.querySelector("[data-ff-shared='run']").onclick=function(){var r=document.getElementById("ff-run");if(r)r.click();};
+   card.querySelector("[data-ff-shared='change']").onclick=function(){var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
+   card.querySelector("[data-ff-shared='copy']").onclick=function(){var c=document.getElementById("ff-copy");if(c)c.click();else copyText(link(),copiedMsg());};
+   updateSharedBanner();
+  }
+ }
  /* Copy session link inside My Session view when it is shown. */
  if(!document.getElementById("ff-copy-session")){
   var heads=[].slice.call(document.querySelectorAll("main h2,main h3"));
@@ -89,7 +124,7 @@ function injectExtras(){
   if(mine){
    var b=document.createElement("button");b.id="ff-copy-session";b.className="ff-btn";
    b.textContent="🔗 "+t.copy;
-   b.onclick=function(){var c=document.getElementById("ff-copy");if(c)c.click();else copyText(link(),t.copied);};
+   b.onclick=function(){var c=document.getElementById("ff-copy");if(c)c.click();else copyText(link(),copiedMsg());};
    mine.insertAdjacentElement("afterend",b);
   }
  }
@@ -158,6 +193,7 @@ function render(){
    b.onclick=function(){selected.has(g[0])?selected.delete(g[0]):selected.add(g[0]);draw();};
    c.appendChild(b);grid.appendChild(c);});
   sec.querySelector("#ff-count").textContent=selected.size+" "+t.selected;
+  updateSharedBanner();
   announce(selected.size+" "+t.selected);
  }
  sec.querySelector("#ff-more").onclick=function(){showAll=!showAll;draw();};
@@ -165,9 +201,9 @@ function render(){
  sec.querySelector("#ff-all").onclick=function(){G.forEach(function(g){selected.add(g[0])});draw();};
  sec.querySelector("#ff-clear").onclick=function(){selected.clear();draw();};
  sec.querySelector("#ff-surprise").onclick=function(){var pool=G.filter(function(g){return g[5]==="none"});selected.clear();while(selected.size<5)selected.add(pool[Math.floor(Math.random()*pool.length)][0]);draw();toast(t.ready+": 5 games");};
- sec.querySelector("#ff-copy").onclick=function(){if(!selected.size){toast("Pick at least one game first");return;}countPlans();history.replaceState(null,"",link());copyText(link(),t.copied);toast(t.ready+": "+selected.size+" games");showCounter();};
- sec.querySelector("#ff-slack").onclick=function(){copyText("🎉 Fun Friday plan ("+selected.size+" games, no scores): "+names().join(", ")+"\n"+link(),t.copied);};
- sec.querySelector("#ff-repeat").onclick=function(){var d=new Date();d.setDate(d.getDate()+7);copyText("Repeat next Friday "+d.toDateString()+": "+names().join(", ")+" "+link(),t.copied);};
+ sec.querySelector("#ff-copy").onclick=function(){if(!selected.size){toast("Pick at least one game first");return;}countPlans();history.replaceState(null,"",link());copyText(link(),copiedMsg());showCounter();};
+ sec.querySelector("#ff-slack").onclick=function(){copyText("🎉 Fun Friday plan ("+selected.size+" games, no scores): "+names().join(", ")+"\n"+link(),copiedMsg());};
+ sec.querySelector("#ff-repeat").onclick=function(){var d=new Date();d.setDate(d.getDate()+7);copyText("Repeat next Friday "+d.toDateString()+": "+names().join(", ")+" "+link(),copiedMsg());};
  sec.querySelector("#ff-ics").onclick=ics;
  function showCounter(){try{sec.querySelector("#ff-counter").textContent="Plans created on this device: "+(+localStorage.getItem("ff-plans-created")||0)+" (local count only, not a global total)";}catch(e){}}
  showCounter();
@@ -201,7 +237,7 @@ function render(){
  try{var q=localStorage.getItem("ff-quote")||"";sec.querySelector("#ff-quote").value=q;sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"No testimonial yet — add your team's real quote.";}catch(e){}
  sec.querySelector("#ff-quote-save").onclick=function(){var q=sec.querySelector("#ff-quote").value.trim();try{localStorage.setItem("ff-quote",q);}catch(e){}sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"";toast("Quote saved on this device");};
  draw();
- if(selected.size)toast(t.ready+": "+selected.size+" games restored from link");
+ if(restoredFromLink){toast("Shared plan opened: "+selected.size+" games selected \u2014 see the list at the top",6000);announce("Shared plan opened. "+selected.size+" games selected: "+names().join(", "));}
  /* voice unsupported */
  if(!("webkitSpeechRecognition" in window||"SpeechRecognition" in window)){
   document.querySelectorAll("button").forEach(function(b){if(/mic|voice|speak/i.test(b.getAttribute("aria-label")||b.textContent)){b.disabled=true;b.title=t.voice;b.setAttribute("aria-label",t.voice);}});
