@@ -44,7 +44,8 @@ function toast(msg,ms){var d=document.createElement("div");d.className="ff-toast
 function announce(msg){var a=document.getElementById("ff-live");if(a)a.textContent=msg;}
 function link(){return location.origin+location.pathname+"#s="+Array.from(selected).join(",");}
 async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg);}catch(e){var ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast(msg);}catch(_){prompt("Copy this:",txt);}ta.remove();}}
-function names(){return G.filter(function(g){return selected.has(g[0])}).map(function(g){return g[1]});}
+function names(){return Array.from(selected).map(function(id){var g=G.find(function(x){return x[0]===id});return g?g[1]:id;});}
+window.addEventListener("hashchange",function(){if(/s=[a-z0-9,-]+/.test(location.hash))location.reload();});
 function copiedMsg(){return "Link copied ✓ Send it to your team — when they open it, these same "+selected.size+" game"+(selected.size===1?"":"s")+" will already be selected.";}
 /* Keep the shared-plan card truthful if the user changes the selection. */
 function updateSharedBanner(){
@@ -58,7 +59,6 @@ function updateSharedBanner(){
  var run=card.querySelector("[data-ff-shared='run']"),copy=card.querySelector("[data-ff-shared='copy']");
  if(run)run.disabled=!n;if(copy)copy.disabled=!n;
 }
-function countPlans(){try{var n=+localStorage.getItem("ff-plans-created")||0;localStorage.setItem("ff-plans-created",n+1);return n+1;}catch(e){return 1;}}
 function ics(){var d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));d.setHours(16,0,0,0);var f=function(x){return x.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z"};var e=new Date(d.getTime()+3600000);
 var s="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:"+f(d)+"\r\nDTEND:"+f(e)+"\r\nSUMMARY:Fun Friday\r\nDESCRIPTION:"+link()+"\r\nEND:VEVENT\r\nEND:VCALENDAR";
 var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([s],{type:"text/calendar"}));a.download="fun-friday.ics";a.click();}
@@ -85,17 +85,6 @@ function injectExtras(){
   m.textContent="👥 "+g[2]+" · "+g[3]+" · ⏱ "+g[4]+" min · Materials: "+g[5]+" · Energy: "+g[6]+" · "+(g[7]?"Async-friendly":"Live only");
   h.insertAdjacentElement("afterend",m);
  });
- /* First-screen signpost so the toolkit is not missed on phone. */
- if(!document.getElementById("ff-signpost")){
-  var header=document.querySelector("main header");
-  if(header){
-   var a=document.createElement("a");a.id="ff-signpost";a.href="#ff-organizer";a.className="ff-signpost";
-   a.textContent="✦ Filters · Copy/share link · ▶ Run Session · 🔥 Friday Streak ↓";
-   a.onclick=function(ev){ev.preventDefault();var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
-   var h1=header.querySelector("h1");
-   if(h1)h1.insertAdjacentElement("afterend",a);else header.appendChild(a);
-  }
- }
  /* Shared-link card on the first screen: say WHAT was restored, list the
     games, and give the next step. A toast alone did not communicate this. */
  if(restoredFromLink&&!document.getElementById("ff-shared")){
@@ -109,10 +98,10 @@ function injectExtras(){
     "<div class='ff-row'><button class='ff-btn' data-ff-shared='run'>▶ Run Session</button>"+
     "<button class='ff-btn alt' data-ff-shared='change'>Change games</button>"+
     "<button class='ff-btn alt' data-ff-shared='copy'>🔗 Copy link again</button></div>";
-   var sign=document.getElementById("ff-signpost");
-   if(sign)sign.insertAdjacentElement("afterend",card);else header2.appendChild(card);
+   var h1=header2.querySelector("h1");
+   if(h1)h1.insertAdjacentElement("afterend",card);else header2.appendChild(card);
    card.querySelector("[data-ff-shared='run']").onclick=function(){var r=document.getElementById("ff-run");if(r)r.click();};
-   card.querySelector("[data-ff-shared='change']").onclick=function(){var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
+   card.querySelector("[data-ff-shared='change']").onclick=function(){var d=document.getElementById("ff-more-tools");if(d)d.open=true;var s=document.getElementById("ff-organizer");if(s)s.scrollIntoView({behavior:"smooth"});};
    card.querySelector("[data-ff-shared='copy']").onclick=function(){var c=document.getElementById("ff-copy");if(c)c.click();else copyText(link(),copiedMsg());};
    updateSharedBanner();
   }
@@ -130,30 +119,20 @@ function injectExtras(){
  }
 }
 
-function fridayKey(d){d=new Date(d||Date.now());var day=d.getDay();var diff=(day>=5?day-5:day+2);d.setDate(d.getDate()-diff);return d.toISOString().slice(0,10);}
-function streakData(){try{return JSON.parse(localStorage.getItem("ff-friday-streak")||"{}")}catch(e){return{}}}
-function streakText(){var d=streakData();return "🔥 Friday Streak: "+(d.count||0)+" week"+((d.count===1)?"":"s")+" · "+(d.total||0)+" Fridays hosted (this device only, no scores/ranking)";}
-function markFridayDone(){var d=streakData(),k=fridayKey();if(d.last===k)return d;var prev=new Date(k);prev.setDate(prev.getDate()-7);var pk=prev.toISOString().slice(0,10);d.count=(d.last===pk?(d.count||0)+1:1);d.total=(d.total||0)+1;d.last=k;try{localStorage.setItem("ff-friday-streak",JSON.stringify(d))}catch(e){}return d;}
 function tags(g){var out=[];g[3].split("/").forEach(function(m){out.push(m==="in-person"?"In-person":m[0].toUpperCase()+m.slice(1))});out.push(g[7]?"Async":"Live only");return out.map(function(x){return "<span class='ff-tag'>"+x+"</span>"}).join(" ");}
 function render(){
  var existing=document.getElementById("ff-organizer");
  if(existing){place(existing);injectExtras();return;}
  if(!document.querySelector("main"))return; /* wait for app; never append to body */
  var sec=document.createElement("section");sec.id="ff-organizer";sec.className="ff-panel";sec.setAttribute("aria-label","Plan organizer");
- var week=G[new Date().getDay()*4%G.length];
- sec.innerHTML="<p class='ff-kicker'>✦ NEW · ORGANIZER TOOLKIT</p>"+
- "<h2>Plan Friday in under a minute — no tab-hopping</h2>"+
- "<p>3 clicks: filter → pick games → copy link. No scores, no ranking, pass anytime.</p>"+
- "<p class='ff-weekly'><strong>⭐ This Week's Pick:</strong> "+week[1]+" ("+week[3]+") — "+why(week)+"</p>"+
- "<p id='ff-counter'></p>"+
- "<p id='ff-streak' class='ff-streak' aria-live='polite'></p>"+
- "<div class='ff-row ff-toolbar' role='group' aria-label='Share and run session'>"+
- "<button class='ff-btn' id='ff-copy-top'>🔗 Copy session link / Share</button>"+
- "<button class='ff-btn' id='ff-run'>▶ Run Session</button>"+
- "<button class='ff-btn alt' id='ff-done'>🔥 Mark this Friday done</button></div>"+
+ sec.innerHTML="<h2>Your plan</h2>"+
+ "<p id='ff-plan-summary' aria-live='polite'></p><ol id='ff-plan-list' class='ff-shared-list'></ol>"+
+ "<div class='ff-row' role='group' aria-label='Share and run session'>"+
+ "<button class='ff-btn' id='ff-copy-top'>🔗 Copy session link</button>"+
+ "<button class='ff-btn' id='ff-run'>▶ Run Session</button></div>"+
  "<div id='ff-runner' class='ff-runner' hidden aria-label='Run Session facilitation mode'></div>"+
- "<p class='ff-a11y'>♿ Accessibility: WCAG AA contrast (body text 11.77:1), visible keyboard focus, aria-pressed/live announcements, 44px targets, prefers-reduced-motion disables marquee/transitions.</p>"+
- "<h3>🔎 Filter games</h3><div class='ff-row' role='group' aria-label='Filter games: Hybrid, Remote, In-person, Async tags, duration, energy, materials'>"+
+ "<details id='ff-more-tools'><summary>More tools — change games, filters, share options</summary>"+
+ "<h3>🔎 Filter games</h3><div class='ff-row' role='group' aria-label='Filter games'>"+
  "<label>Mode <select id='ff-mode'><option value=''>Any</option><option>remote</option><option>hybrid</option><option>in-person</option></select></label>"+
  "<label>Max mins <select id='ff-dur'><option value='99'>Any</option><option>5</option><option>10</option><option>15</option></select></label>"+
  "<label>Energy <select id='ff-energy'><option value=''>Any</option><option>calm</option><option>lively</option></select></label>"+
@@ -169,9 +148,7 @@ function render(){
  "<div class='ff-row'><button class='ff-btn' id='ff-copy'>"+t.copy+"</button>"+
  "<button class='ff-btn alt' id='ff-slack'>"+t.slack+"</button>"+
  "<button class='ff-btn alt' id='ff-repeat'>"+t.repeat+"</button>"+
- "<button class='ff-btn alt' id='ff-ics'>"+t.reminder+"</button></div>"+
- "<div class='ff-row'><label>Team testimonial (editable, stored only on this device) <input type='text' id='ff-quote' placeholder='Add your team quote'></label>"+
- "<button class='ff-btn alt' id='ff-quote-save'>Save quote</button></div><p id='ff-quote-show'></p>"+
+ "<button class='ff-btn alt' id='ff-ics'>"+t.reminder+"</button></div></details>"+
  "<div id='ff-live' class='ff-sr' aria-live='polite'></div>";
  place(sec);
  var grid=sec.querySelector("#ff-grid");var showAll=false;
@@ -192,7 +169,7 @@ function render(){
    b.setAttribute("aria-pressed",selected.has(g[0]));b.setAttribute("aria-label","Pick "+g[1]);
    b.onclick=function(){selected.has(g[0])?selected.delete(g[0]):selected.add(g[0]);draw();};
    c.appendChild(b);grid.appendChild(c);});
-  sec.querySelector("#ff-count").textContent=selected.size+" "+t.selected;
+  sec.querySelector("#ff-count").textContent=selected.size+" "+t.selected;sec.querySelector("#ff-plan-summary").textContent=selected.size?selected.size+" game"+(selected.size===1?"":"s")+" selected. Copy the link to share, or run the session.":"No games selected yet. Use the voice planner above, or open More tools to pick games.";sec.querySelector("#ff-plan-list").innerHTML=names().map(function(x){return "<li>"+x+"</li>"}).join("");
   updateSharedBanner();
   announce(selected.size+" "+t.selected);
  }
@@ -201,22 +178,18 @@ function render(){
  sec.querySelector("#ff-all").onclick=function(){G.forEach(function(g){selected.add(g[0])});draw();};
  sec.querySelector("#ff-clear").onclick=function(){selected.clear();draw();};
  sec.querySelector("#ff-surprise").onclick=function(){var pool=G.filter(function(g){return g[5]==="none"});selected.clear();while(selected.size<5)selected.add(pool[Math.floor(Math.random()*pool.length)][0]);draw();toast(t.ready+": 5 games");};
- sec.querySelector("#ff-copy").onclick=function(){if(!selected.size){toast("Pick at least one game first");return;}countPlans();history.replaceState(null,"",link());copyText(link(),copiedMsg());showCounter();};
+ sec.querySelector("#ff-copy").onclick=function(){if(!selected.size){toast("Pick at least one game first");return;}history.replaceState(null,"",link());copyText(link(),copiedMsg());};
  sec.querySelector("#ff-slack").onclick=function(){copyText("🎉 Fun Friday plan ("+selected.size+" games, no scores): "+names().join(", ")+"\n"+link(),copiedMsg());};
  sec.querySelector("#ff-repeat").onclick=function(){var d=new Date();d.setDate(d.getDate()+7);copyText("Repeat next Friday "+d.toDateString()+": "+names().join(", ")+" "+link(),copiedMsg());};
  sec.querySelector("#ff-ics").onclick=ics;
- function showCounter(){try{sec.querySelector("#ff-counter").textContent="Plans created on this device: "+(+localStorage.getItem("ff-plans-created")||0)+" (local count only, not a global total)";}catch(e){}}
- showCounter();
+ 
 
- sec.querySelector("#ff-streak").textContent=streakText();
  sec.querySelector("#ff-copy-top").onclick=function(){sec.querySelector("#ff-copy").click();};
- sec.querySelector("#ff-done").onclick=function(){markFridayDone();sec.querySelector("#ff-streak").textContent=streakText();toast("Friday marked done — streak updated on this device");};
  var runIdx=0,runTimer=null,runLeft=0;
- function runList(){var l=G.filter(function(g){return selected.has(g[0])});return l.length?l:G.slice(0,5);}
+ function runList(){var l=Array.from(selected).map(function(id){return G.find(function(g){return g[0]===id})}).filter(Boolean);return l.length?l:G.slice(0,5);}
  function drawRunner(){
   var box=sec.querySelector("#ff-runner");box.hidden=false;var list=runList();
-  if(runIdx>=list.length){box.innerHTML="<h3>🎉 Session complete</h3><p>Everyone played, no scores. Mark this Friday done to keep your streak.</p><button class='ff-btn' id='ff-run-done'>🔥 Mark this Friday done</button> <button class='ff-btn alt' id='ff-run-close'>Close Run Session</button>";
-   box.querySelector("#ff-run-done").onclick=function(){sec.querySelector("#ff-done").click();};
+  if(runIdx>=list.length){box.innerHTML="<h3>🎉 Session complete</h3><p>Everyone played, no scores.</p><button class='ff-btn alt' id='ff-run-close'>Close Run Session</button>";
    box.querySelector("#ff-run-close").onclick=function(){box.hidden=true;};announce("Session complete");return;}
   var g=list[runIdx];if(!runLeft)runLeft=g[4]*60;
   box.innerHTML="<h3>▶ Run Session — Game "+(runIdx+1)+" of "+list.length+": "+g[1]+"</h3>"+
@@ -234,10 +207,8 @@ function render(){
   announce("Run Session game "+(runIdx+1)+" of "+list.length+": "+g[1]);
  }
  sec.querySelector("#ff-run").onclick=function(){runIdx=0;runLeft=0;drawRunner();sec.querySelector("#ff-runner").scrollIntoView({behavior:"smooth",block:"nearest"});};
- try{var q=localStorage.getItem("ff-quote")||"";sec.querySelector("#ff-quote").value=q;sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"No testimonial yet — add your team's real quote.";}catch(e){}
- sec.querySelector("#ff-quote-save").onclick=function(){var q=sec.querySelector("#ff-quote").value.trim();try{localStorage.setItem("ff-quote",q);}catch(e){}sec.querySelector("#ff-quote-show").textContent=q?"“"+q+"”":"";toast("Quote saved on this device");};
  draw();
- if(restoredFromLink){toast("Shared plan opened: "+selected.size+" games selected \u2014 see the list at the top",6000);announce("Shared plan opened. "+selected.size+" games selected: "+names().join(", "));}
+ if(restoredFromLink){announce("Shared plan opened. "+selected.size+" games selected: "+names().join(", "));}
  /* voice unsupported */
  if(!("webkitSpeechRecognition" in window||"SpeechRecognition" in window)){
   document.querySelectorAll("button").forEach(function(b){if(/mic|voice|speak/i.test(b.getAttribute("aria-label")||b.textContent)){b.disabled=true;b.title=t.voice;b.setAttribute("aria-label",t.voice);}});

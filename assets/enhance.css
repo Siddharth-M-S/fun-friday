@@ -45,3 +45,10 @@ header,nav{backdrop-filter:blur(10px);background:rgba(18,18,26,.82)!important;bo
 .ff-shared-list{margin:8px 0 8px 22px;padding:0;line-height:1.6;font-weight:700}
 .ff-shared .ff-btn:disabled{opacity:.5;cursor:not-allowed}
 .ff-toast{max-width:min(92vw,560px);text-align:center;line-height:1.45}
+
+/* Simplified core: compact plan panel, secondary tools collapsed */
+.ff-panel{border:2px solid #a49fc0;box-shadow:none;padding:14px}
+.ff-panel h2{font-size:24px}
+#ff-more-tools{margin-top:12px;border-top:1px solid #a49fc0;padding-top:10px}
+#ff-more-tools summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center;color:#c6f135}
+.ff-shared{box-shadow:none;border-width:2px}
